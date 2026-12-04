@@ -1,3 +1,63 @@
 setwd("d:/Proyek_Penambangan/Decision_Tree")
 data <- read.csv("student_dropout_dataset_v3.csv")
 print(head(data))
+
+# EDA
+# ---Struktur Data----
+print(dim(data)) #tampilkan dimensi data
+print(str(data)) #tampilkan struktur data
+print(summary(data)) #tampilkan ringkasan data
+
+#---Cek Missing Value----
+print("Cek Missing Value")
+tabel_kosong<-data.frame(colSums(is.na(data))) #Membuat tabel untuk menampilkan jumlah data yang kosong
+print(tabel_kosong) #Menampilkan kekosongan data
+print("Cek Data Duplikat")
+duplikat_rows <- data[duplicated(data), ] #Membuat tabel untuk menampilkan data yang duplikat
+tabel_duplikat<-data.frame(Jumlah_Duplikat = nrow(duplikat_rows)) #Membuat tabel untuk menampilkan jumlah data yang duplikat
+print(tabel_duplikat) #Menampilkan data yang duplikat
+
+# ---Cek Outlier----
+print("Cek Outlier")
+
+kolom_num <- c("Age", "Family_Income", "Study_Hours_per_Day", "Attendance_Rate",
+               "Assignment_Delay_Days", "Travel_Time_Minutes", "Stress_Index",
+               "GPA", "Semester_GPA", "CGPA")
+
+hitung_outlier <- function(x) {
+  q1  <- quantile(x, 0.25, na.rm = TRUE)
+  q3  <- quantile(x, 0.75, na.rm = TRUE)
+  iqr <- q3 - q1
+  batas_bawah <- q1 - 1.5 * iqr
+  batas_atas  <- q3 + 1.5 * iqr
+  jumlah <- sum(x < batas_bawah | x > batas_atas, na.rm = TRUE)
+  c(Batas_Bawah = batas_bawah, Batas_Atas = batas_atas, Jumlah_Outlier = jumlah)
+}
+
+tabel_outlier <- data.frame(
+  Kolom = kolom_num,
+  t(sapply(data[kolom_num], hitung_outlier)),
+  row.names = NULL
+)
+print(tabel_outlier)
+
+# boxplot untuk melihat visual (disimpan ke file)
+graphics.off()
+png("boxplot_outlier.png", width = 1400, height = 700)
+par(mfrow = c(2, 5))
+for (k in kolom_num) boxplot(data[[k]], main = k)
+par(mfrow = c(1, 1))
+dev.off()
+
+# -------------Prepocessing Data-----------
+#---Mengisi Missing Value----
+# Mengisi atribut numerik dengan median
+for (k in kolom_num) {
+    nilai_median<-median(data[[k]], na.rm = TRUE)
+    data[[k]][is.na(data[[k]])] <- nilai_median
+}
+print("Missing Value telah diisi")
+print(colSums(is.na(data))) #Cek kembali missing value
+
+
+
