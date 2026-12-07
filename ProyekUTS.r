@@ -59,7 +59,7 @@ dev.off()
 kolom_kat <- setdiff(names(data), kolom_num)
 print(paste("Kolom kategorik:", paste(kolom_kat, collapse = ", ")))
 
-# --- Mengisi Missing Value untuk kolom NUMERIK dengan median ---
+# --- Mengisi Missing Value untuk kolom numerik dengan median ---
 for (k in kolom_num) {
   nilai_median <- median(data[[k]], na.rm = TRUE)
   data[[k]][is.na(data[[k]])] <- nilai_median
