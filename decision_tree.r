@@ -1,6 +1,3 @@
-# Pasang paket jika belum ada:
-# install.packages(c("rpart", "rpart.plot"))
-
 library(rpart)
 library(rpart.plot)
 
