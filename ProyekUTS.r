@@ -2,7 +2,6 @@
 
 # setwd("d:/Proyek_Penambangan/Decision_Tree")
 data <- read.csv("student_dropout_dataset_v3.csv", sep = ";")
-
 print(head(data))
 #print(data)
 
@@ -61,6 +60,16 @@ print(paste("Kolom kategorik:", paste(kolom_kat, collapse = ", ")))
 for (k in kolom_num) {
   nilai_median <- median(data[[k]], na.rm = TRUE)
   data[[k]][is.na(data[[k]])] <- nilai_median
+}
+
+for (k in kolom_kat) {
+  nilai_modus <- hitung_modus(data[[k]])
+  if (!is.na(nilai_modus)) {
+    data[[k]][is.na(data[[k]])] <- nilai_modus
+  } else {
+    # jika seluruh kolom NA, isi dengan "Unknown"
+    data[[k]][is.na(data[[k]])] <- "Unknown"
+  }
 }
 
 print("Missing Value telah diisi")
