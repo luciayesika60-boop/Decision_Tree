@@ -1,5 +1,12 @@
+<<<<<<< HEAD
 setwd("d:/Proyek_Penambangan/Decision_Tree")
 data <- read.csv("student_dropout_dataset_v3.csv")
+=======
+#Kelompok DT
+
+# setwd("d:/Proyek_Penambangan/Decision_Tree")
+data <- read.csv("student_dropout_dataset_v3.csv", sep = ";")
+>>>>>>> c1bae3c3847ecab4c915428511c0c9373d50bf31
 print(head(data))
 #print(data)
 
