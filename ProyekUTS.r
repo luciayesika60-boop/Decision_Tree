@@ -1,12 +1,9 @@
 #Kelompok DT
-
 # setwd("d:/Proyek_Penambangan/Decision_Tree")
 data <- read.csv("student_dropout_dataset_v3.csv", sep = ";")
-<<<<<<< HEAD
-data$Attendance_Rate <- suppressWarnings(as.numeric(data$Attendance_Rate))
-=======
 
->>>>>>> b1f50373c4fbb36d4951bfc3b8d8ae31fbb88c78
+data$Attendance_Rate <- suppressWarnings(as.numeric(data$Attendance_Rate))
+
 print(head(data))
 #print(data)
 
@@ -19,6 +16,7 @@ print("Cek Missing Value")
 tabel_kosong <- data.frame(Jumlah_Kosong = colSums(is.na(data)))
 print(tabel_kosong)
 
+# ---Cek Data Duplikat ---
 print("Cek Data Duplikat")
 duplikat_rows <- data[duplicated(data), ] 
 tabel_duplikat <- data.frame(Jumlah_Duplikat = nrow(duplikat_rows))
