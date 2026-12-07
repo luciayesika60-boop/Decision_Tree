@@ -2,9 +2,13 @@
 
 # setwd("d:/Proyek_Penambangan/Decision_Tree")
 data <- read.csv("student_dropout_dataset_v3.csv", sep = ";")
+<<<<<<< HEAD
 data$Attendance_Rate <- suppressWarnings(as.numeric(data$Attendance_Rate))
+=======
+
+>>>>>>> b1f50373c4fbb36d4951bfc3b8d8ae31fbb88c78
 print(head(data))
-print(data)
+#print(data)
 
 print(dim(data))          # dimensi data
 print(str(data))          # struktur data
@@ -16,7 +20,7 @@ tabel_kosong <- data.frame(Jumlah_Kosong = colSums(is.na(data)))
 print(tabel_kosong)
 
 print("Cek Data Duplikat")
-duplikat_rows <- data[duplicated(data), ]
+duplikat_rows <- data[duplicated(data), ] 
 tabel_duplikat <- data.frame(Jumlah_Duplikat = nrow(duplikat_rows))
 print(tabel_duplikat)
 
@@ -61,25 +65,6 @@ print(paste("Kolom kategorik:", paste(kolom_kat, collapse = ", ")))
 for (k in kolom_num) {
   nilai_median <- median(data[[k]], na.rm = TRUE)
   data[[k]][is.na(data[[k]])] <- nilai_median
-}
-
-# --- Mengisi Missing Value untuk kolom KATEGORIK dengan modus ---
-# fungsi modus (karena R tidak punya mode() bawaan seperti Python)
-hitung_modus <- function(x) {
-  x <- x[!is.na(x)]
-  if (length(x) == 0) return(NA)
-  uniq <- unique(x)
-  uniq[which.max(tabulate(match(x, uniq)))]
-}
-
-for (k in kolom_kat) {
-  nilai_modus <- hitung_modus(data[[k]])
-  if (!is.na(nilai_modus)) {
-    data[[k]][is.na(data[[k]])] <- nilai_modus
-  } else {
-    # jika seluruh kolom NA, isi dengan "Unknown"
-    data[[k]][is.na(data[[k]])] <- "Unknown"
-  }
 }
 
 print("Missing Value telah diisi")
