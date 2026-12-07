@@ -1,7 +1,20 @@
 library(rpart)
 library(rpart.plot)
 
-# Fungsi menghitung entropy berbasis log2 (satuan bit)
+df <- read.csv("student_dropout_dataset_clean.csv", stringsAsFactors = TRUE)
+
+# ---- Persiapan data ----
+df$Student_ID <- NULL
+lv <- c("Tidak", "Dropout")
+df$Dropout <- factor(df$Dropout, levels = c(0, 1), labels = lv)
+
+# ---- Bagi data 80:20 ----
+set.seed(1)
+idx   <- sample(nrow(df), floor(0.8 * nrow(df)))
+train <- df[idx, ]
+test  <- df[-idx, ]
+
+# ---- Fungsi entropy (satuan bit, log2) ----
 hitung_entropy <- function(y_vec) {
   y_vec <- y_vec[!is.na(y_vec)]
   n <- length(y_vec)
@@ -11,202 +24,141 @@ hitung_entropy <- function(y_vec) {
   -sum(probs * log2(probs))
 }
 
-# Fungsi mencetak entropy & information gain pada node di kedalaman `target_depth`
-tampilkan_info_tahap <- function(fit_rpart, data_node, target_depth, depth = 0, jalur = "ROOT") {
-  if (depth > target_depth || nrow(data_node) == 0) return(invisible(NULL))
+# Entropy dari jumlah tiap kelas (mis. c(Tidak, Dropout)) hasil rpart$frame
+entropy_dari_jumlah <- function(cnt) {
+  p <- cnt / sum(cnt)
+  p <- p[p > 0]
+  -sum(p * log2(p))
+}
 
-  h_node <- hitung_entropy(data_node$Dropout)
-  frame_row_idx <- as.numeric(rownames(fit_rpart$frame))
-  # Cari baris frame yang paling sesuai dengan node saat ini
-  current_node_id <- if (depth == 0) 1L else NA_integer_
+# ---- Cetak entropy & information gain semua node pada kedalaman `target_depth` ----
+tampilkan_info_tahap <- function(fit_rpart, target_depth) {
+  fr  <- fit_rpart$frame
+  id  <- as.numeric(rownames(fr))        # nomor node (anak kiri = 2*id, kanan = 2*id+1)
+  dep <- floor(log2(id))                 # kedalaman node (root = 0)
+  cnt <- fr$yval2[, 2:3, drop = FALSE]   # jumlah kelas: Tidak, Dropout
+  lab <- labels(fit_rpart)               # kondisi split menuju tiap node
 
-  if (depth == target_depth) {
-    cat(sprintf("  [%s] n=%d | Entropy=%.4f\n", jalur, nrow(data_node), h_node))
+  for (i in which(dep == target_depth)) {
+    h_node <- entropy_dari_jumlah(cnt[i, ])
+    cat(sprintf("  [Node %d] n=%d | Entropy=%.4f\n", id[i], fr$n[i], h_node))
 
-    # Cek apakah ada split yang keluar dari data_node ini menggunakan model rpart
-    pred_node <- predict(fit_rpart, newdata = data_node, type = "vector")
-    # Cari aturan split pertama pada frame yang memecah data_node
-    split_found <- FALSE
-
-    for (i in seq_len(nrow(fit_rpart$frame))) {
-      row_f <- fit_rpart$frame[i, ]
-      if (row_f$var != "<leaf>" && row_f$n == nrow(data_node)) {
-        split_idx <- which(rownames(fit_rpart$splits) == rownames(row_f))
-        if (length(split_idx) > 0) {
-          s_row <- fit_rpart$splits[split_idx[1], , drop = FALSE]
-          var_name <- rownames(s_row)[1]
-          thresh <- s_row[1, "index"]
-          ncat <- s_row[1, "ncat"]
-
-          if (var_name %in% names(data_node) && is.numeric(data_node[[var_name]])) {
-            mask_left <- data_node[[var_name]] < thresh
-            mask_left[is.na(mask_left)] <- FALSE
-            y_left <- data_node$Dropout[mask_left]
-            y_right <- data_node$Dropout[!mask_left]
-
-            if (length(y_left) > 0 && length(y_right) > 0) {
-              h_left <- hitung_entropy(y_left)
-              h_right <- hitung_entropy(y_right)
-              w_left <- length(y_left) / nrow(data_node)
-              w_right <- length(y_right) / nrow(data_node)
-              weighted_h <- w_left * h_left + w_right * h_right
-              ig <- h_node - weighted_h
-
-              cat(sprintf("    Split            : %s < %.4f\n", var_name, thresh))
-              cat(sprintf("    Entropy Kiri     : %.4f (n=%d, bobot=%.2f%%)\n", h_left, length(y_left), w_left * 100))
-              cat(sprintf("    Entropy Kanan    : %.4f (n=%d, bobot=%.2f%%)\n", h_right, length(y_right), w_right * 100))
-              cat(sprintf("    Weighted Child   : %.4f\n", weighted_h))
-              cat(sprintf("    Information Gain : %.4f\n", ig))
-              split_found <- TRUE
-              break
-            }
-          }
-        }
-      }
+    if (as.character(fr$var[i]) == "<leaf>") {
+      mayoritas <- lv[which.max(cnt[i, ])]
+      cat(sprintf("    -> Leaf / tidak ada split lanjutan (mayoritas: %s)\n", mayoritas))
+      next
     }
 
-    if (!split_found) {
-      tbl <- table(data_node$Dropout)
-      mayoritas <- names(which.max(tbl))
-      cat(sprintf("    -> Leaf / tidak ada split lanjutan pada tahap ini (mayoritas: %s)\n", mayoritas))
-    }
-    return(invisible(NULL))
-  }
+    il <- which(id == 2 * id[i])
+    ir <- which(id == 2 * id[i] + 1)
+    h_left  <- entropy_dari_jumlah(cnt[il, ])
+    h_right <- entropy_dari_jumlah(cnt[ir, ])
+    w_left  <- fr$n[il] / fr$n[i]
+    w_right <- fr$n[ir] / fr$n[i]
+    weighted_h <- w_left * h_left + w_right * h_right
+    ig <- h_node - weighted_h
 
-  # Jika belum mencapai target_depth, telusuri split pertama yang cocok dengan ukuran node
-  for (i in seq_len(nrow(fit_rpart$frame))) {
-    row_f <- fit_rpart$frame[i, ]
-    if (row_f$var != "<leaf>" && row_f$n == nrow(data_node)) {
-      split_idx <- which(rownames(fit_rpart$splits) == rownames(row_f))
-      if (length(split_idx) > 0) {
-        s_row <- fit_rpart$splits[split_idx[1], , drop = FALSE]
-        var_name <- rownames(s_row)[1]
-        thresh <- s_row[1, "index"]
-
-        if (var_name %in% names(data_node) && is.numeric(data_node[[var_name]])) {
-          mask_left <- data_node[[var_name]] < thresh
-          mask_left[is.na(mask_left)] <- FALSE
-          data_left <- data_node[mask_left, , drop = FALSE]
-          data_right <- data_node[!mask_left, , drop = FALSE]
-
-          tampilkan_info_tahap(
-            fit_rpart = fit_rpart,
-            data_node = data_left,
-            target_depth = target_depth,
-            depth = depth + 1,
-            jalur = sprintf("%s -> Kiri (%s < %.2f)", jalur, var_name, thresh)
-          )
-          tampilkan_info_tahap(
-            fit_rpart = fit_rpart,
-            data_node = data_right,
-            target_depth = target_depth,
-            depth = depth + 1,
-            jalur = sprintf("%s -> Kanan (%s >= %.2f)", jalur, var_name, thresh)
-          )
-          break
-        }
-      }
-    }
+    cat(sprintf("    Split            : %s\n", as.character(fr$var[i])))
+    cat(sprintf("    Kiri  (%s)\n", lab[il]))
+    cat(sprintf("    Kanan (%s)\n", lab[ir]))
+    cat(sprintf("    Entropy Kiri     : %.4f (n=%d, bobot=%.2f%%)\n", h_left, fr$n[il], w_left * 100))
+    cat(sprintf("    Entropy Kanan    : %.4f (n=%d, bobot=%.2f%%)\n", h_right, fr$n[ir], w_right * 100))
+    cat(sprintf("    Weighted Child   : %.4f\n", weighted_h))
+    cat(sprintf("    Information Gain : %.4f\n", ig))
   }
 }
 
-# Fungsi mencetak ringkasan metrik per level dari rpart$frame + visualisasi bertahap
-tampilkan_pohon_dan_metrik_per_level <- function(fit_rpart, train_df, max_depth) {
+# ---- Tampilan bertahap dari SATU pohon (dipotong per kedalaman) ----
+tampilkan_pohon_bertahap <- function(fit_rpart, max_depth) {
+  id       <- as.numeric(rownames(fit_rpart$frame))
+  dep      <- floor(log2(id))
+  internal <- as.character(fit_rpart$frame$var) != "<leaf>"
+
   for (d in seq_len(max_depth)) {
     cat("\n", strrep("=", 80), "\n", sep = "")
-    cat(sprintf("TAHAP %d | VISUALISASI POHON SAMPAI KEDALAMAN (maxdepth=%d)\n", d, d))
+    cat(sprintf("TAHAP %d | POHON SAMPAI KEDALAMAN %d\n", d, d))
     cat(sprintf("Rincian Entropy pada node level %d:\n", d - 1))
     cat(strrep("-", 80), "\n", sep = "")
 
-    tampilkan_info_tahap(
-      fit_rpart = fit_rpart,
-      data_node = train_df,
-      target_depth = d - 1,
-      depth = 0,
-      jalur = "ROOT"
-    )
+    tampilkan_info_tahap(fit_rpart, target_depth = d - 1)
 
-    # Pangkas pohon sementara ke kedalaman `d` untuk divisualisasikan satu per satu
-    fit_pruned <- prune(fit_rpart, cp = fit_rpart$cptable[min(d + 1, nrow(fit_rpart$cptable)), "CP"])
-    nama_file <- sprintf("decision_tree_depth_%d.png", d)
+    # Node internal di kedalaman d dijadikan daun
+    toss  <- id[dep == d & internal]
+    fit_d <- if (length(toss) > 0) snip.rpart(fit_rpart, toss = toss) else fit_rpart
 
-    png(nama_file, width = 1600 + d * 200, height = 900 + d * 120, res = 150)
-    rpart.plot(
-      fit_pruned,
-      type = 2,
-      extra = 104,
-      fallen.leaves = TRUE,
-      main = sprintf("Decision Tree - Tampilan Bertahap (maxdepth=%d)", d)
-    )
-    dev.off()
-
-    # Tampilkan juga di viewer/plot window R
-    rpart.plot(
-      fit_pruned,
-      type = 2,
-      extra = 104,
-      fallen.leaves = TRUE,
-      main = sprintf("Decision Tree - Tampilan Bertahap (maxdepth=%d)", d)
-    )
+    nama_file <- sprintf("pohon_tahap_%d.png", d)
+    png(nama_file, width = 1600 + d * 300, height = 900 + d * 150, res = 150)
+    rpart.plot(fit_d, type = 4, extra = 104, fallen.leaves = TRUE,
+               varlen = 0, faclen = 0, roundint = FALSE, Margin = 0.03,
+               main = sprintf("Decision Tree - Kedalaman %d", d))
+    invisible(dev.off())
     cat(sprintf("\nMenyimpan: %s\n", nama_file))
   }
 }
 
-main <- function() {
-  df <- read.csv("student_dropout_dataset_clean.csv", stringsAsFactors = TRUE)
+# ---- Model lengkap (maxdepth = 5) ----
+model <- rpart(Dropout ~ ., data = train, method = "class",
+               parms   = list(split = "information"),
+               control = rpart.control(maxdepth = 5, minbucket = 10, cp = 0))
 
-  # Hapus kolom Student_ID jika ada
-  if ("Student_ID" %in% names(df)) {
-    df$Student_ID <- NULL
-  }
+# ---- Model ringkas untuk slide (maxdepth = 3) ----
+model_kecil <- rpart(Dropout ~ ., data = train, method = "class",
+                     parms   = list(split = "information"),
+                     control = rpart.control(maxdepth = 3, minbucket = 10, cp = 0))
 
-  # Ubah target Dropout menjadi factor ("Tidak", "Dropout")
-  df$Dropout <- ifelse(
-    as.character(df$Dropout) == "0", "Tidak",
-    ifelse(as.character(df$Dropout) == "1", "Dropout", as.character(df$Dropout))
-  )
-  df$Dropout <- factor(df$Dropout, levels = c("Tidak", "Dropout"))
+# ---- Entropy & Information Gain per tahap ----
+# Cek silang entropy root (hitung manual), harus sama dengan Node 1 di Tahap 1
+cat("Entropy root (hitung manual):", round(hitung_entropy(train$Dropout), 4), "\n")
+tampilkan_pohon_bertahap(model, max_depth = 5)
 
-  # Bagi data 80:20 (set.seed(1) untuk reproduksibilitas)
-  set.seed(1)
-  n_total <- nrow(df)
-  idx_test <- sample(seq_len(n_total), size = floor(0.2 * n_total))
-  train_df <- df[-idx_test, , drop = FALSE]
-  test_df <- df[idx_test, , drop = FALSE]
+# ---- Visualisasi: pohon LENGKAP ----
+# PDF (vektor): bisa di-zoom sebesar apa pun, tulisan tetap tajam
+pdf("pohon_dropout.pdf", width = 30, height = 15)
+rpart.plot(model, type = 4, extra = 104,
+           fallen.leaves = TRUE, varlen = 0, faclen = 0,
+           roundint = FALSE, Margin = 0.03)
+invisible(dev.off())
 
-  max_depth_model <- 5
-  min_leaf <- 10
+# PNG besar (untuk dimasukkan ke laporan/slide)
+png("pohon_dropout.png", width = 6000, height = 3000, res = 200)
+rpart.plot(model, type = 4, extra = 104,
+           fallen.leaves = TRUE, varlen = 0, faclen = 0,
+           roundint = FALSE, Margin = 0.03)
+invisible(dev.off())
 
-  # Model Decision Tree dengan split = "information" (entropy)
-  model <- rpart(
-    Dropout ~ .,
-    data = train_df,
-    method = "class",
-    parms = list(split = "information"),
-    control = rpart.control(
-      maxdepth = max_depth_model,
-      minbucket = min_leaf,
-      cp = 0.0
-    )
-  )
+# ---- Visualisasi: pohon RINGKAS (slide) ----
+png("pohon_dropout_kecil.png", width = 2400, height = 1200, res = 150)
+rpart.plot(model_kecil, type = 4, extra = 104,
+           fallen.leaves = TRUE, varlen = 0, faclen = 0,
+           roundint = FALSE, Margin = 0.03)
+invisible(dev.off())
 
-  # Tampilkan metrik entropy & information gain tiap tahap lalu simpan/tampilkan plot per level
-  tampilkan_pohon_dan_metrik_per_level(
-    fit_rpart = model,
-    train_df = train_df,
-    max_depth = max_depth_model
-  )
+# Buka pohon lengkap secara otomatis
+shell.exec(normalizePath("pohon_dropout.pdf"))
+# shell.exec(normalizePath("pohon_dropout.png"))         # versi PNG
+# shell.exec(normalizePath("pohon_dropout_kecil.png"))   # versi ringkas
 
-  # Evaluasi pada data uji
-  prediksi <- predict(model, newdata = test_df, type = "class")
-  prediksi <- factor(prediksi, levels = c("Tidak", "Dropout"))
+# ---- Aturan keputusan (teks, pohon lengkap) ----
+print(rpart.rules(model, cover = TRUE, extra = 104))
 
-  cm <- table(Aktual = test_df$Dropout, Prediksi = prediksi)
-  cat("\nConfusion Matrix:\n")
-  print(cm)
+# ---- Atribut terpenting ----
+print(round(model$variable.importance, 1))
 
-  acc <- mean(prediksi == test_df$Dropout, na.rm = TRUE)
-  cat(sprintf("\nAccuracy: %.4f\n", acc))
-}
+# ---- Evaluasi data uji (model lengkap) ----
+prediksi <- predict(model, test, type = "class")
+cm <- table(Prediksi = factor(prediksi, levels = lv),
+            Aktual   = factor(test$Dropout, levels = lv))
+print(cm)
 
-main()
+TP <- cm["Dropout", "Dropout"]
+FP <- cm["Dropout", "Tidak"]
+FN <- cm["Tidak",   "Dropout"]
+TN <- cm["Tidak",   "Tidak"]
+
+acc       <- (TP + TN) / sum(cm)
+precision <- TP / (TP + FP)
+recall    <- TP / (TP + FN)
+f1        <- 2 * precision * recall / (precision + recall)
+
+cat(sprintf("\nAccuracy : %.4f\nPrecision: %.4f\nRecall   : %.4f\nF1-score : %.4f\n",
+            acc, precision, recall, f1))
