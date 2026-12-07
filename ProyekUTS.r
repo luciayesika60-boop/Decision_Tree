@@ -1,7 +1,7 @@
 #Kelompok DT
 
 # setwd("d:/Proyek_Penambangan/Decision_Tree")
-data <- read.csv("student_dropout_dataset_v3.csv")
+data <- read.csv("student_dropout_dataset_v3.csv", sep = ";")
 print(head(data))
 print(data)
 
